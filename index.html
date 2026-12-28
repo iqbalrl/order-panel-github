@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NEXUS PR WORKER — Web Panel (PR.SOCIAL)</title>
+<style>
+  /* Tema mengikuti GUI desktop NEXUS 0.3.1: bg #10141c, panel #171e2a, aksen #2856a6 */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+    background: #10141c; color: #e8edf5; padding: 24px 16px 48px;
+  }
+  .container { max-width: 760px; margin: 0 auto; }
+  h1 { font-size: 24px; font-weight: 700; color: #fff; letter-spacing: .5px; }
+  .subtitle { color: #9eabbc; margin: 4px 0 18px; font-size: 14px; }
+  .card {
+    background: #171e2a; border: 1px solid #293344; border-radius: 10px;
+    padding: 18px; margin-bottom: 16px;
+  }
+  .hint { font-weight: 400; color: #7c8aa0; font-size: 12px; }
+  .account-chip {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: #10141c; border: 1.5px solid #344154; border-radius: 999px;
+    padding: 8px 16px; font-size: 15px; margin-bottom: 16px;
+  }
+  .account-chip strong { color: #7dd3fc; }
+  .status-bar {
+    padding: 12px; background: #171e2a; border: 1px solid #293344; border-radius: 8px;
+    font-size: 14px; margin-bottom: 16px;
+  }
+  label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #c9d4e5; }
+  input[type="text"], input[type="password"] {
+    width: 100%; padding: 10px 12px;
+    background: #10141c; border: 1.5px solid #344154; border-radius: 6px;
+    color: #e8edf5; font-size: 14px; outline: none;
+  }
+  input:focus { border-color: #356bc9; }
+  .token-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .token-row input { flex: 1; min-width: 200px; }
+  .demo-toggle { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; cursor: pointer; color: #c9d4e5; }
+  .demo-toggle input { width: 16px; height: 16px; cursor: pointer; }
+
+  /* Pilihan jenis order: checkmark gaya NEXUS, satu-satu (radio) */
+  .type-toggle { display: flex; gap: 10px; flex-wrap: wrap; }
+  .type-btn {
+    flex: 1; min-width: 150px; padding: 14px 16px; border-radius: 8px;
+    background: #10141c; color: #9eabbc; border: 2px solid #344154;
+    font-size: 16px; font-weight: 700; cursor: pointer; transition: all .15s;
+  }
+  .type-btn:hover:not(:disabled) { border-color: #356bc9; }
+  .type-btn.selected { background: #2856a6; border-color: #356bc9; color: #fff; }
+  .type-btn:disabled { opacity: .45; cursor: not-allowed; }
+
+  .buttons { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+  .btn {
+    flex: 1; min-width: 150px; padding: 13px 16px; border: none; border-radius: 8px;
+    font-size: 15px; font-weight: 700; color: #fff; cursor: pointer;
+    transition: transform .1s, opacity .15s, filter .15s; letter-spacing: .3px;
+  }
+  .btn:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.15); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn-get    { background: #2856a6; }
+  .btn-check  { background: #16a34a; }
+  .btn-cancel { background: #b91c1c; }
+  .btn-release{ background: #374151; }
+  .btn-armed  { background: #d97706 !important; }
+  .btn-small {
+    padding: 9px 13px; background: #1a2230; color: #e8edf5;
+    border: 1.5px solid #344154; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .btn-small:hover:not(:disabled) { background: #202b3a; }
+  .btn-small:disabled { opacity: .5; cursor: not-allowed; }
+
+  #currentOrderBox { display: none; margin-top: 16px; border: 1.5px solid #2856a6; background: #101827; border-radius: 8px; padding: 14px; }
+  #currentOrderBox.open { display: block; }
+  #currentOrderInfo { font-size: 14px; color: #c9d4e5; line-height: 1.6; }
+  #currentOrderInfo .target-url { color: #7dd3fc; word-break: break-all; }
+  .warning {
+    color: #f0c674; background: #292316; border-radius: 6px; padding: 10px 12px;
+    font-size: 13px; line-height: 1.5; margin-top: 14px;
+  }
+
+  .result-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .result-head h2 { font-size: 18px; color: #fff; }
+  .badge { font-size: 12px; font-weight: 700; padding: 4px 12px; border-radius: 999px; background: #343d4b; color: #c9d4e5; white-space: nowrap; }
+  .badge-loading { background: #2856a6; color: #fff; animation: pulse 1s infinite; }
+  .badge-success { background: #14532d; color: #86efac; }
+  .badge-error   { background: #7f1d1d; color: #fca5a5; }
+  @keyframes pulse { 50% { opacity: .5; } }
+  .result-time { font-size: 12px; color: #7c8aa0; margin: 8px 0; min-height: 16px; }
+  .result-body {
+    background: #0b0f16; color: #7dd3fc; border: 1px solid #293344; border-radius: 8px; padding: 16px;
+    font-family: Consolas, "Liberation Mono", monospace; font-size: 13px; line-height: 1.6;
+    overflow-x: auto; white-space: pre-wrap; word-break: break-word; min-height: 110px;
+  }
+  .footer { text-align: center; font-size: 12px; color: #7c8aa0; margin-top: 8px; }
+</style>
+</head>
+<body>
+<main class="container">
+  <h1>NEXUS&nbsp;/&nbsp;PR.SOCIAL WORKER</h1>
+  <p class="subtitle">Web panel ramping • 1 akun • ambil order satu-satu • hasil data API muncul di bawah</p>
+
+  <!-- Status + API Key manual (disimpan hanya di browser ini) -->
+  <div class="status-bar">
+    <span id="healthStatus">Status: belum terkoneksi</span>
+    <div class="buttons" style="margin-top:10px;">
+      <button id="btnHealth" class="btn-small" style="flex:0 1 auto;">🔌 Connect / Test</button>
+    </div>
+
+    <label for="tokenInput" style="margin-top:16px;">🔑 API Key <span class="hint">(opsional — boleh dikosongkan kalau token sudah disimpan di Vercel)</span></label>
+    <div class="token-row">
+      <input id="tokenInput" type="password" placeholder="prsa_... (boleh kosong = pakai token Vercel)" autocomplete="off" spellcheck="false">
+      <button id="btnToggleToken" class="btn-small" type="button">👁️</button>
+      <button id="btnSaveToken" class="btn-small" type="button">💾 Simpan</button>
+      <button id="btnClearToken" class="btn-small" type="button">🗑️ Hapus</button>
+    </div>
+    <p class="hint" style="margin-top:6px;">Ada 2 cara: (1) isi token di sini → cuma kesimpen di browser laptop ini (localStorage) lalu dikirim ke proxy Vercel lo; atau (2) kosongin aja → proxy pakai token dari Environment Variable Vercel (<code>PR_API_TOKEN</code>), jadi lo nggak perlu input lagi di panel. Token **tidak pernah** ditulis di code GitHub / halaman ini. Jangan pakai cara (1) di komputer publik, jangan screenshot pas token kebuka.</p>
+
+    <label class="demo-toggle">
+      <input type="checkbox" id="demoMode" checked>
+      Mode demo (respons palsu sesuai API asli — matikan setelah proxy Vercel + token siap)
+    </label>
+  </div>
+
+  <!-- ===== ORDERS ===== -->
+  <section class="card">
+    <div class="account-chip">👤 Akun: <strong id="accountName">irrrlll07</strong> <span class="hint">(tetap — 1 akun saja)</span></div>
+
+    <!-- Pilih jenis: checkmark, satu-satu -->
+    <div class="type-toggle">
+      <button id="btnTypeFollow" class="type-btn selected" type="button">✓ Get Follow</button>
+      <button id="btnTypeLike" class="type-btn" type="button">☐ Get Like</button>
+    </div>
+    <p class="hint" style="margin-top:8px;">Klik ✓ buat milih jenisnya (follow / like), terus klik Get Order. Service-nya dicari otomatis di background — tidak perlu ID apa pun.</p>
+
+    <div class="buttons">
+      <button id="btnGet" class="btn btn-get">🔍 Get Order — Follow</button>
+    </div>
+
+    <div id="currentOrderBox">
+      <div id="currentOrderInfo"></div>
+    </div>
+
+    <div class="buttons">
+      <button id="btnCheck" class="btn btn-check">✅ Check Order (/check)</button>
+      <button id="btnCancel" class="btn btn-cancel">❌ Cancel Order (/cancel)</button>
+      <button id="btnIgnore" class="btn btn-release">↩️ Release (/ignore)</button>
+    </div>
+
+    <div class="warning">⚠️ Panel ini cuma mengambil &amp; menampilkan data dari API (lewat proxy Vercel lo) — URL target hanya teks data dan tidak dibuka/dijalankan panel. Kerjakan aksinya sendiri di luar panel (HP/browser/app lo), lalu Check hanya setelah benar-benar selesai. Satu order dalam satu waktu; assignment berlaku 600 detik.</div>
+  </section>
+
+  <!-- ===== HASIL ===== -->
+  <section class="card">
+    <div class="result-head">
+      <h2>Hasil</h2>
+      <span id="statusBadge" class="badge">Menunggu trigger…</span>
+    </div>
+    <div id="resultTime" class="result-time"></div>
+    <pre id="resultBody" class="result-body">// pilih ✓ Get Follow / ✓ Get Like, lalu klik Get Order</pre>
+  </section>
+
+  <p class="footer" id="modeInfo"></p>
+</main>
+
+<script>
+/* ================================================================
+   🔧 GANTI DI SINI BRO (setelah proxy Vercel dibuat)
+   Isi PROXY_BASE dengan alamat project Vercel lo, contoh:
+     "https://order-panel-github.vercel.app"
+   (tanpa slash di belakang). File api/proxy.js di repo ini yang
+   jadi jembatannya — tinggal import repo ini ke Vercel.
+
+   Token API (prsa_...) TIDAK ditulis di code.
+   Cara A (manual): token dimasukkan lewat kotak API Key di
+   halaman, cuma kesimpen di localStorage browser ini.
+   Cara B (Vercel env, rekomendasi): kotak API Key dikosongkan,
+   proxy Vercel pakai Environment Variable PR_API_TOKEN yang
+   lo isi sekali di dashboard Vercel (bukan di code).
+   Kalau keduanya kosong, proxy menolak (api_token_invalid).
+   ================================================================ */
+const PROXY_BASE = ""; // <-- GANTI INI setelah deploy Vercel
+
+/* Akun tunggal yang dipakai panel ini (sudah ter-link ke API key
+   lewat app NEXUS / /accounts/add sebelumnya). Panel tidak
+   mengelola akun sama sekali. */
+const ACCOUNT_IDENTITY = "irrrlll07";
+
+/* Kenapa pakai proxy Vercel?
+   - api.pr.social cuma mengizinkan CORS dari https://pr.social,
+     jadi github.io tidak bisa memanggilnya langsung.
+   - Domain workers.dev (Cloudflare) tidak tembus dari jaringan
+     rumah pengguna, jadi proxy dipindah ke *.vercel.app.
+   Proxy-nya meneruskan token dari browser bila diisi; bila
+   kosong, proxy pakai PR_API_TOKEN dari Environment Variable
+   Vercel lo (tersimpan di dashboard Vercel, bukan di code). */
+
+/* Alur (satu-satu):
+   1. Klik ✓ Get Follow atau ✓ Get Like  -> jenis terpilih
+   2. Klik Get Order                     -> service IG dicari otomatis
+      dari /services di background (tanpa menampilkan ID), lalu
+      GET /getOrder untuk @irrrlll07 (via proxy; token dari kotak API Key, atau dari env Vercel PR_API_TOKEN kalau kotak kosong)
+   3. Hasil (JSON) muncul di panel Hasil; URL cuma teks data
+   4. Kerjain manual di luar panel, lalu Check (konfirmasi 2-klik),
+      Cancel (link rusak), atau Release (/ignore)
+   Selama satu order aktif, tombol jenis + Get Order terkunci. */
+
+/* ---------- Elemen ---------- */
+const $ = id => document.getElementById(id);
+const btnHealth=$("btnHealth"), btnGet=$("btnGet");
+const btnTypeFollow=$("btnTypeFollow"), btnTypeLike=$("btnTypeLike");
+const btnCheck=$("btnCheck"), btnCancel=$("btnCancel"), btnIgnore=$("btnIgnore");
+const tokenInput=$("tokenInput"), btnSaveToken=$("btnSaveToken"),
+  btnClearToken=$("btnClearToken"), btnToggleToken=$("btnToggleToken");
+const demoMode=$("demoMode"), badge=$("statusBadge"), resultBody=$("resultBody"),
+  resultTime=$("resultTime"), modeInfo=$("modeInfo"), healthStatus=$("healthStatus");
+const currentOrderBox=$("currentOrderBox"), currentOrderInfo=$("currentOrderInfo");
+const ALL_BUTTONS=[btnHealth,btnGet,btnTypeFollow,btnTypeLike,btnCheck,btnCancel,btnIgnore,btnSaveToken,btnClearToken];
+const GET_BUTTONS=[btnGet,btnTypeFollow,btnTypeLike];
+const BTN_LABELS=new Map(ALL_BUTTONS.map(b=>[b,b.innerHTML]));
+
+/* ---------- State ---------- */
+let selectedType="follow";     // jenis terpilih: "follow" | "like"
+let servicesCache=null;        // hasil /services (background saja, tidak ditampilkan)
+let currentOrder=null;         // order aktif: {id,url,action,reward,account_identity}
+let assignmentActive=false;    // true selama satu order belum selesai
+let timerId=null, deadline=0, activeOrderId=null, receivedStamp="";
+const TOKEN_KEY="nexus_pr_worker_token";
+
+/* ---------- Penjelasan error (Indonesia) ---------- */
+const ERROR_HELP={
+  empty:"Order lagi kosong buat jenis ini. Tunggu retry_after detik sebelum minta lagi.",
+  flood:"Terlalu cepat / akun masih pegang order lain. Tunggu retry_after detik.",
+  api_token_invalid:"Token tidak valid / belum ada. Isi token prsa_... di kotak API Key lalu 💾 Simpan, ATAU set Environment Variable PR_API_TOKEN di Vercel (Settings → Environment Variables) lalu redeploy. Token dari pr.social/worker/key.",
+  api_token_missing:"Token belum ada dua-duanya. Isi kotak API Key + 💾 Simpan, atau set PR_API_TOKEN di Vercel Environment Variables.",
+  proxy_not_configured:"Alamat proxy Vercel belum diisi. Deploy repo ini ke Vercel dulu, lalu isi PROXY_BASE di index.html (atas sendiri) dengan alamat .vercel.app lo.",
+  service_unavailable:"API PR.SOCIAL lagi mati / order engine down. Coba lagi sebentar.",
+  service_not_resolved:"Service Instagram buat jenis ini tidak ketemu pas 1 di /services. Coba lagi sebentar (daftar service bisa berubah).",
+  account_identity_invalid:"Username akun tidak valid.",
+  account_not_linked:"Akun irrrlll07 belum ter-link ke API key ini. Link dulu pakai app NEXUS lama / /accounts/add.",
+  account_check_pending:"Akun masih antre dicek kualitasnya. Tunggu verdict passed/skipped.",
+  account_check_failed:"Akun gagal quality check — tidak akan dapat order.",
+  account_not_confirmed:"Akun Instagram belum confirmed. Selesaikan confirmation IG dulu (app NEXUS / docs).",
+  platform_not_allowed:"API key lo tidak dibuka buat Instagram. Minta di Support.",
+  account_limit:"Akun over pace. Tunggu retry_after detik.",
+  account_paused:"Akun lagi rest. Tunggu retry_after detik.",
+  order_not_taken:"Order ini sudah tidak aktif (expired 600s / sudah dilepas). Ambil order baru pakai Get Order.",
+  completion_not_registered:"Order sudah selesai/dibatalkan sebelum report. Ambil order baru.",
+  server_error:"Error di sisi PR.SOCIAL. Aman retry 30–60 detik lagi.",
+  upstream_unreachable:"Proxy gagal nyambung ke api.pr.social. Coba lagi sebentar / cek koneksi internet.",
+  invalid_input:"Belum ada order aktif. Klik Get Order dulu.",
+};
+
+/* ---------- Helper ---------- */
+function isDemo(){ return demoMode.checked || !PROXY_BASE; }
+function getToken(){ try{ return (localStorage.getItem(TOKEN_KEY)||"").trim(); }catch(e){ return ""; } }
+function setLoading(loading,activeBtn){
+  ALL_BUTTONS.forEach(b=>{ b.disabled=loading; b.classList.remove("btn-armed"); });
+  if(armedTimer) clearTimeout(armedTimer);
+  armedBtn=null;
+  if(loading&&activeBtn) activeBtn.innerHTML="⏳ Memproses…";
+  else{
+    ALL_BUTTONS.forEach(b=>b.innerHTML=BTN_LABELS.get(b));
+    if(assignmentActive) GET_BUTTONS.forEach(b=>b.disabled=true); // satu-satu: kunci sampai selesai
+  }
+}
+function receivedAt(){ return "Diterima: "+new Date().toLocaleString("id-ID"); }
+function showResult(data,ok=true,extraNote=""){
+  badge.className="badge "+(ok?"badge-success":"badge-error");
+  badge.textContent=ok?"Berhasil":"Gagal";
+  resultTime.textContent=receivedAt()+(extraNote?" • "+extraNote:"");
+  if(typeof data==="string"){ resultBody.textContent=data; return; }
+  const hint=data&&data.error?(ERROR_HELP[data.error]||""):"";
+  resultBody.textContent=(hint?"💡 "+hint+"\n\n":"")+JSON.stringify(data,null,2);
+}
+function showErrorObject(data){
+  let note="";
+  if(data&&data.retry_after) note="⏱ retry_after: "+data.retry_after+" detik";
+  showResult(data,false,note);
+}
+function updateModeInfo(){
+  modeInfo.textContent=isDemo()
+    ? "Mode: DEMO (data palsu mengikuti API asli)"
+    : "Mode: LIVE → proxy "+PROXY_BASE+" → api.pr.social, akun "+ACCOUNT_IDENTITY;
+}
+demoMode.addEventListener("change",()=>{
+  updateModeInfo();
+  healthStatus.textContent="Status: belum terkoneksi";
+  servicesCache=null;
+  if(isDemo()) servicesCache=MOCK_SERVICES.map(s=>({...s}));
+});
+updateModeInfo();
+
+/* ---------- Token manual (localStorage browser ini saja) ---------- */
+tokenInput.value=getToken();
+function saveToken(){
+  const v=tokenInput.value.trim();
+  if(!v){
+    // Kosong = mode Vercel env: proxy pakai PR_API_TOKEN dari dashboard Vercel
+    try{ localStorage.removeItem(TOKEN_KEY); }catch(e){}
+    showResult({mode:"vercel_env",message:"Kotak kosong → panel pakai token dari Vercel (PR_API_TOKEN). Kalau belum diset di Vercel, Connect lagi setelah diset + redeploy."},true,"Mode token Vercel");
+    return;
+  }
+  if(!v.startsWith("prsa_")){
+    showResult({error:"api_token_invalid",message:"Token harus diawali prsa_..."},false);
+    return;
+  }
+  try{ localStorage.setItem(TOKEN_KEY,v); }catch(e){
+    showResult({error:"invalid_input",message:"Browser tidak bisa menyimpan (localStorage diblokir)."},false);
+    return;
+  }
+  showResult({saved:true,token_hint:v.slice(0,4)+"•••",storage:"localStorage browser ini saja (tidak di code GitHub)"},true,"Token tersimpan di browser ini");
+}
+btnSaveToken.addEventListener("click",saveToken);
+tokenInput.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); saveToken(); } });
+btnClearToken.addEventListener("click",()=>{
+  try{ localStorage.removeItem(TOKEN_KEY); }catch(e){}
+  tokenInput.value="";
+  showResult({cleared:true,storage:"token browser dihapus — sekarang pakai token Vercel (PR_API_TOKEN) kalau sudah diset"},true,"Token browser dihapus");
+});
+btnToggleToken.addEventListener("click",()=>{
+  const show=tokenInput.type==="password";
+  tokenInput.type=show?"text":"password";
+  btnToggleToken.textContent=show?"🙈":"👁️";
+});
+
+/* ---------- Pilihan jenis (checkmark) ---------- */
+function selectType(type){
+  if(assignmentActive) return;
+  selectedType=type;
+  btnTypeFollow.classList.toggle("selected",type==="follow");
+  btnTypeLike.classList.toggle("selected",type==="like");
+  btnTypeFollow.innerHTML=(type==="follow"?"✓":"☐")+" Get Follow";
+  btnTypeLike.innerHTML=(type==="like"?"✓":"☐")+" Get Like";
+  BTN_LABELS.set(btnTypeFollow,btnTypeFollow.innerHTML);
+  BTN_LABELS.set(btnTypeLike,btnTypeLike.innerHTML);
+  btnGet.innerHTML="🔍 Get Order — "+(type==="follow"?"Follow":"Like");
+  BTN_LABELS.set(btnGet,btnGet.innerHTML);
+}
+btnTypeFollow.addEventListener("click",()=>selectType("follow"));
+btnTypeLike.addEventListener("click",()=>selectType("like"));
+
+/* ---------- Konfirmasi dua-klik (pengganti dialog konfirmasi NEXUS) ---------- */
+let armedBtn=null, armedTimer=null;
+function disarm(){
+  if(armedTimer) clearTimeout(armedTimer);
+  if(armedBtn){ armedBtn.classList.remove("btn-armed"); armedBtn.innerHTML=BTN_LABELS.get(armedBtn); }
+  armedBtn=null;
+}
+function confirmTwoStep(btn, fn){
+  if(armedBtn===btn){ disarm(); fn(); return; }
+  disarm();
+  armedBtn=btn;
+  btn.classList.add("btn-armed");
+  btn.innerHTML="⚠️ Klik lagi buat konfirmasi";
+  armedTimer=setTimeout(()=>disarm(),5000);
+}
+
+/* ---------- Timer assignment 600 detik ---------- */
+function clearCurrentOrder(note){
+  stopTimer(note);
+  currentOrder=null; assignmentActive=false;
+  currentOrderBox.classList.remove("open");
+  GET_BUTTONS.forEach(b=>b.disabled=false);
+}
+function stopTimer(note){
+  if(timerId){ clearInterval(timerId); timerId=null; }
+  if(note&&activeOrderId) resultTime.textContent=receivedStamp+" • "+note;
+  activeOrderId=null;
+}
+function startTimer(orderId){
+  stopTimer();
+  activeOrderId=orderId; deadline=Date.now()+600*1000; receivedStamp=receivedAt();
+  const tick=()=>{
+    const sisa=Math.max(0,Math.floor((deadline-Date.now())/1000));
+    const mm=String(Math.floor(sisa/60)).padStart(2,"0"), ss=String(sisa%60).padStart(2,"0");
+    resultTime.textContent=receivedStamp+" • ⏳ Order aktif, sisa "+mm+":"+ss+" (TTL 600s)";
+    if(sisa<=0){
+      clearCurrentOrder("⚠️ Order terakhir expired (600s). Klik Get Order buat ambil yang baru.");
+      badge.className="badge badge-error"; badge.textContent="Order expired";
+    }
+  };
+  tick(); timerId=setInterval(tick,1000);
+}
+
+/* ---------- LIVE: panggil proxy Vercel (header X-Api-Token dari browser bila diisi; kosong = env Vercel) ---------- */
+async function prGet(path,params={}){
+  if(!PROXY_BASE) return {error:"proxy_not_configured"};
+  const qs=new URLSearchParams(params).toString();
+  const headers={};
+  if(path!=="/health"){
+    const token=getToken();
+    // Token kosong = sah: proxy Vercel pakai PR_API_TOKEN (env).
+    // Token terisi = dipakai itu (header), menimpa env.
+    if(token){
+      if(!token.startsWith("prsa_")) return {error:"api_token_invalid"};
+      headers["X-Api-Token"]=token;
+    }
+  }
+  const res=await fetch(PROXY_BASE+"/api/proxy?path="+encodeURIComponent(path)+(qs?"&"+qs:""),{headers,cache:"no-store"});
+  return await res.json().catch(()=>({error:"upstream_unreachable",message:"Respons bukan JSON (HTTP "+res.status+")"}));
+}
+
+/* ---------- DEMO (bentuk respons sama dengan API asli) ---------- */
+const MOCK_SERVICES=[
+  {service_id:1,name:"Follow on Instagram",platform:"instagram",action:"follow",reward:0.001,available:17,delay:15},
+  {service_id:2,name:"Like on Instagram",platform:"instagram",action:"like",reward:0.0005,available:42,delay:15},
+];
+let mockSeq=217931, mockIssued=null;
+const mockSettled=new Set();
+async function mockCall(action,p){
+  await new Promise(r=>setTimeout(r,500));
+  if(action==="health") return {ok:true,service:"PR.SOCIAL Worker API",version:"2.1.0",redis:true};
+  if(action==="services") return {services:MOCK_SERVICES.map(s=>({...s}))};
+  if(action==="get"){
+    const svc=MOCK_SERVICES.find(s=>s.service_id===Number(p.service_id));
+    if(svc&&svc.available===0) return {error:"empty",retry_after:60};
+    const id=mockSeq+=137;
+    mockIssued={order_id:id,account:p.account_identity};
+    const isLike=svc&&svc.action==="like";
+    return {response:{id,url:isLike?"https://www.instagram.com/p/DEMO_POST/":"https://www.instagram.com/demo_target/",service_id:Number(p.service_id),platform:"instagram",action:svc?svc.action:"follow",reward:svc?svc.reward:0.001,retry_after:15}};
+  }
+  if(action==="check"){
+    const key=p.order_id+"@"+p.account_identity;
+    if(mockSettled.has(key)) return {ok:true,reward:0.001};
+    if(!mockIssued||mockIssued.order_id!==Number(p.order_id)||mockIssued.account!==p.account_identity) return {error:"order_not_taken"};
+    mockSettled.add(key); mockIssued=null;
+    return {ok:true,reward:0.001};
+  }
+  if(action==="cancel"||action==="ignore"){
+    if(!mockIssued||mockIssued.order_id!==Number(p.order_id)||mockIssued.account!==p.account_identity) return {error:"order_not_taken"};
+    mockIssued=null; return {ok:true};
+  }
+  return {error:"not_found"};
+}
+
+/* ---------- Resolve service IG di background (tanpa menampilkan ID) ---------- */
+async function ensureServices(){
+  if(servicesCache&&servicesCache.length) return servicesCache;
+  const data=isDemo()?await mockCall("services",{}):await prGet("/services");
+  if(data.error) throw Object.assign(new Error(data.error),{data});
+  servicesCache=data.services||[];
+  return servicesCache;
+}
+function resolveService(action){
+  return (servicesCache||[]).filter(s=>{
+    const platform=String(s.platform||"").toLowerCase();
+    const actionName=String(s.action||"").toLowerCase();
+    const name=String(s.name||"").toLowerCase();
+    return platform==="instagram"&&(actionName===action||name.includes(action));
+  });
+}
+
+/* ---------- Aksi utama ---------- */
+async function connectTest(btn){
+  setLoading(true,btn);
+  try{
+    const d=isDemo()?await mockCall("health",{}):await prGet("/health");
+    if(d.error){ healthStatus.textContent="Status: koneksi gagal — "+d.error; showErrorObject(d); return; }
+    healthStatus.textContent="Health OK • "+(d.service||"API")+" • v"+(d.version||"?")+" • Redis: "+d.redis;
+    showResult(d,true,"Health API OK");
+    servicesCache=null;
+    try{ await ensureServices(); }catch(e){ /* resolve diulang saat Get Order */ }
+  }catch(err){
+    healthStatus.textContent="Status: koneksi gagal: "+(err.message||err);
+    showResult({error:String(err.message||err)},false);
+  }finally{ setLoading(false); }
+}
+
+async function getOrder(btn){
+  if(assignmentActive) return;
+  setLoading(true,btn);
+  try{
+    await ensureServices();
+    const matches=resolveService(selectedType);
+    if(matches.length!==1){
+      showResult({
+        error:"service_not_resolved",action:selectedType,count:matches.length,
+        message:"Service Instagram \""+selectedType+"\" tidak ketemu pas 1 di /services — coba lagi sebentar."
+      },false);
+      return;
+    }
+    const data=isDemo()
+      ? await mockCall("get",{service_id:matches[0].service_id,account_identity:ACCOUNT_IDENTITY})
+      : await prGet("/getOrder",{service_id:matches[0].service_id,account_identity:ACCOUNT_IDENTITY});
+    if(data.error){ showErrorObject(data); return; }
+    if(!data.response){ showResult(data,false); return; }
+
+    const r=data.response;
+    currentOrder={id:r.id,url:r.url,action:r.action||selectedType,reward:r.reward,account_identity:ACCOUNT_IDENTITY};
+    assignmentActive=true; // kunci tombol get: satu-satu sampai order selesai
+    currentOrderInfo.textContent="🎯 Order "+String(currentOrder.action).toUpperCase()+" buat @"+ACCOUNT_IDENTITY+" • reward $"+(r.reward??"-");
+    const sp=document.createElement("span"); // URL cuma teks data — tidak dibuka panel
+    sp.className="target-url";
+    sp.textContent=r.url||"(tidak ada URL)";
+    currentOrderInfo.appendChild(document.createElement("br")); currentOrderInfo.appendChild(sp);
+    currentOrderBox.classList.add("open");
+    showResult(data,true);
+    startTimer(r.id);
+  }catch(err){
+    if(err.data) showErrorObject(err.data); else showResult({error:String(err.message||err)},false);
+  }finally{ setLoading(false); }
+}
+
+async function terminal(action,btn){
+  if(!currentOrder){
+    showResult({error:"invalid_input",message:"Belum ada order aktif. Klik Get Order dulu."},false);
+    return;
+  }
+  const order=currentOrder;
+  setLoading(true,btn);
+  try{
+    const data=isDemo()
+      ? await mockCall(action,{order_id:order.id,account_identity:ACCOUNT_IDENTITY})
+      : await prGet("/"+action,{order_id:order.id,account_identity:ACCOUNT_IDENTITY});
+    if(data.error){
+      showErrorObject(data);
+      if(data.error==="order_not_taken"||data.error==="completion_not_registered"){
+        clearCurrentOrder("Assignment sudah tidak aktif — klik Get Order buat ambil yang baru.");
+      }
+      return;
+    }
+    showResult(data,true);
+    clearCurrentOrder();
+    resultTime.textContent=receivedAt()+" • Order terakhir selesai ("+action+") — klik Get Order buat ambil yang baru.";
+  }catch(err){
+    showResult({error:String(err.message||err)},false);
+  }finally{ setLoading(false); }
+}
+function guardAndConfirm(btn,action){
+  if(!currentOrder){
+    showResult({error:"invalid_input",message:"Belum ada order aktif. Klik Get Order dulu."},false);
+    return;
+  }
+  confirmTwoStep(btn,()=>terminal(action,btn));
+}
+
+/* ---------- Event ---------- */
+btnHealth.addEventListener("click",()=>connectTest(btnHealth));
+btnGet.addEventListener("click",()=>getOrder(btnGet));
+btnCheck.addEventListener("click",()=>guardAndConfirm(btnCheck,"check"));
+btnCancel.addEventListener("click",()=>guardAndConfirm(btnCancel,"cancel"));
+btnIgnore.addEventListener("click",()=>guardAndConfirm(btnIgnore,"ignore"));
+
+/* Demo: cache services langsung disiapkan di background (tetap tidak ditampilkan) */
+if(isDemo()) servicesCache=MOCK_SERVICES.map(s=>({...s}));
+else connectTest(null);
+</script>
+</body>
+</html>
