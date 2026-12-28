@@ -95,6 +95,9 @@
 
     <div id="currentOrderBox">
       <div id="currentOrderInfo"></div>
+      <div class="buttons">
+        <button id="btnOpenTarget" class="btn btn-get" type="button">🌐 Buka Target (tab baru)</button>
+      </div>
     </div>
 
     <div class="buttons">
@@ -163,11 +166,11 @@ const ACCOUNT_IDENTITY = "irrrlll07";
 const $ = id => document.getElementById(id);
 const btnHealth=$("btnHealth"), btnLimits=$("btnLimits"), btnCopy=$("btnCopy");
 const btnGetFollow=$("btnGetFollow"), btnGetLike=$("btnGetLike");
-const btnCheck=$("btnCheck"), btnCancel=$("btnCancel"), btnIgnore=$("btnIgnore");
+const btnCheck=$("btnCheck"), btnCancel=$("btnCancel"), btnIgnore=$("btnIgnore"), btnOpenTarget=$("btnOpenTarget");
 const badge=$("statusBadge"), resultBody=$("resultBody"),
   resultTime=$("resultTime"), modeInfo=$("modeInfo"), healthStatus=$("healthStatus");
 const currentOrderBox=$("currentOrderBox"), currentOrderInfo=$("currentOrderInfo");
-const ALL_BUTTONS=[btnHealth,btnLimits,btnCopy,btnGetFollow,btnGetLike,btnCheck,btnCancel,btnIgnore];
+const ALL_BUTTONS=[btnHealth,btnLimits,btnCopy,btnGetFollow,btnGetLike,btnOpenTarget,btnCheck,btnCancel,btnIgnore];
 const GET_BUTTONS=[btnGetFollow,btnGetLike];
 const BTN_LABELS=new Map(ALL_BUTTONS.map(b=>[b,b.innerHTML]));
 
@@ -205,6 +208,7 @@ const ERROR_HELP={
 function updateActionButtons(){
   const has=!!currentOrder;
   [btnCheck,btnCancel,btnIgnore].forEach(b=>b.disabled=!has);
+  btnOpenTarget.disabled=!has;
   GET_BUTTONS.forEach(b=>b.disabled=assignmentActive); // satu-satu: kunci sampai selesai
 }
 function setLoading(loading,activeBtn){
@@ -404,6 +408,12 @@ async function terminal(action,btn){
 btnHealth.addEventListener("click",()=>connectTest(btnHealth));
 btnLimits.addEventListener("click",()=>refreshLimit(btnLimits));
 btnCopy.addEventListener("click",copyResult);
+btnOpenTarget.addEventListener("click",()=>{
+  // Buka URL target di tab baru — aksi Follow/Like tetap dikerjain manual oleh pengguna di sana.
+  if(!currentOrder||!currentOrder.url) return;
+  if(!/^https?:\/\//i.test(currentOrder.url)) return;
+  window.open(currentOrder.url,"_blank","noopener");
+});
 btnGetFollow.addEventListener("click",()=>getOrder(btnGetFollow,"follow"));
 btnGetLike.addEventListener("click",()=>getOrder(btnGetLike,"like"));
 btnCheck.addEventListener("click",()=>terminal("check",btnCheck));
