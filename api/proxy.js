@@ -9,23 +9,20 @@
      dari jaringan rumah pengguna, jadi proxy dipindah ke
      Vercel (*.vercel.app).
 
-   Token ada 2 sumber, urutannya:
-   1. Header X-Api-Token dari panel (kolom API Key manual,
-      tersimpan hanya di localStorage browser pengguna), atau
-   2. Environment Variable PR_API_TOKEN di dashboard Vercel
-      (Settings → Environment Variables) — cara rekomendasi,
-      panel tidak perlu diisi token sama sekali.
-   Token pilihan pertama yang valid diteruskan sebagai
-   api_token ke api.pr.social. Token TIDAK ditulis di code.
-
+   Token selalu dari Environment Variable PR_API_TOKEN di
+   dashboard Vercel (Settings → Environments → Production).
+   Panel sengaja TIDAK mengirim token (tidak ada kotak API
+   Key) — proxy meneruskannya sebagai api_token ke api.pr.social.
+   FALLBACK lama (header X-Api-Token / query api_token) masih
+   didukung bila env kosong.
    Deploy: import repo ini ke Vercel (vercel.com > Add New
    Project > Import GitHub repo) — file ini otomatis jadi
-   endpoint /api/proxy. Untuk cara env: isi PR_API_TOKEN di
-   Settings → Environment Variables (Production), lalu Redeploy.
+   endpoint /api/proxy. Isi PR_API_TOKEN di Settings →
+   Environments → Production, lalu Redeploy.
 
    Panel memanggil:
      GET https://<project>.vercel.app/api/proxy?path=/services
-     Header: X-Api-Token: prsa_xxx   (opsional bila env diset)
+     (tanpa header token — proxy pakai PR_API_TOKEN dari env)
    ============================================================ */
 
 const PR_BASE = "https://api.pr.social/api/v1";
@@ -36,6 +33,7 @@ const ALLOWED_PATHS = new Set([
   "/check",
   "/cancel",
   "/ignore",
+  "/accounts/limits",
 ]);
 
 function sendJson(res, status, obj) {
@@ -86,7 +84,7 @@ export default async function handler(req, res) {
     if (!token || !String(token).startsWith("prsa_")) {
       sendJson(res, 400, {
         error: "api_token_invalid",
-        message: "Token belum ada / format salah. Isi API Key (prsa_...) di panel lalu Simpan, ATAU set Environment Variable PR_API_TOKEN di Vercel lalu Redeploy.",
+        message: "Token belum ada / format salah. Set Environment Variable PR_API_TOKEN di Vercel (Settings → Environments → Production) lalu Redeploy.",
       });
       return;
     }
