@@ -50,6 +50,7 @@
   #currentOrderBox.open { display: block; }
   #currentOrderInfo { font-size: 14px; color: #c9d4e5; line-height: 1.6; }
   #currentOrderInfo .target-url { color: #7dd3fc; word-break: break-all; cursor: pointer; }
+  .order-timer { margin-top: 10px; text-align: center; font-family: Consolas, "Liberation Mono", monospace; font-size: 22px; font-weight: 700; color: #7dd3fc; min-height: 28px; }
   #currentOrderInfo .target-url:hover { text-decoration: underline; }
   .warning {
     color: #f0c674; background: #292316; border-radius: 6px; padding: 10px 12px;
@@ -95,6 +96,7 @@
 
     <div id="currentOrderBox">
       <div id="currentOrderInfo"></div>
+      <div id="orderTimer" class="order-timer"></div>
     </div>
 
     <div class="buttons">
@@ -103,7 +105,7 @@
       <button id="btnIgnore" class="btn btn-release" type="button" disabled>↩️ Release</button>
     </div>
 
-    <div class="warning">⚠️ Panel ini cuma mengambil &amp; menampilkan data dari API (lewat proxy Vercel lo) — Klik link URL targetnya buat buka tab baru — kerjakan aksinya sendiri di tab itu (klik Follow/Like manual), lalu balik ke panel dan Check hanya setelah benar-benar selesai. Satu order dalam satu waktu; assignment berlaku 600 detik.</div>
+    <div class="warning">⚠️ Panel ini cuma mengambil &amp; menampilkan data dari API (lewat proxy Vercel lo) — Klik link URL targetnya buat buka tab baru — kerjakan aksinya sendiri di tab itu (klik Follow/Like manual), lalu balik ke panel dan Check hanya setelah benar-benar selesai. Satu order dalam satu waktu; assignment berlaku 600 detik. Tombol Get mati sementara sesuai jeda di docs worker (delay antar-aksi 15 detik, cooldown empty 60 detik, flood/account_limit sesuai retry_after API).</div>
   </section>
 
   <!-- ===== HASIL ===== -->
@@ -166,7 +168,7 @@ const btnGetFollow=$("btnGetFollow"), btnGetLike=$("btnGetLike");
 const btnCheck=$("btnCheck"), btnCancel=$("btnCancel"), btnIgnore=$("btnIgnore");
 const badge=$("statusBadge"), resultBody=$("resultBody"),
   resultTime=$("resultTime"), modeInfo=$("modeInfo"), healthStatus=$("healthStatus");
-const currentOrderBox=$("currentOrderBox"), currentOrderInfo=$("currentOrderInfo");
+const currentOrderBox=$("currentOrderBox"), currentOrderInfo=$("currentOrderInfo"), orderTimer=$("orderTimer");
 const ALL_BUTTONS=[btnHealth,btnLimits,btnCopy,btnGetFollow,btnGetLike,btnCheck,btnCancel,btnIgnore];
 const GET_BUTTONS=[btnGetFollow,btnGetLike];
 const BTN_LABELS=new Map(ALL_BUTTONS.map(b=>[b,b.innerHTML]));
@@ -176,6 +178,9 @@ let servicesCache=null;        // hasil /services (background saja, tidak ditamp
 let currentOrder=null;         // order aktif: {id,url,action,reward,account_identity}
 let assignmentActive=false;    // true selama satu order belum selesai
 let timerId=null, deadline=0, activeOrderId=null, receivedStamp="";
+let delayByAction={follow:15,like:15};   // dari /services (docs: delay = jeda antar-aksi, detik)
+const cooldowns={follow:0,like:0};       // timestamp ms sampai tombol Get boleh diklik lagi
+let globalCooldownUntil=0, cooldownTimer=null; // flood/account_paused: kedua tombol
 
 /* ---------- Penjelasan error (Indonesia) ---------- */
 const ERROR_HELP={
@@ -202,10 +207,48 @@ const ERROR_HELP={
 };
 
 /* ---------- Helper ---------- */
+function fmtCountdown(totalSec){
+  const m=Math.floor(totalSec/60), sec=totalSec%60;
+  return m+":"+String(sec).padStart(2,"0");
+}
+function refreshGetButtons(){
+  const now=Date.now();
+  [["follow",btnGetFollow],["like",btnGetLike]].forEach(([type,btn])=>{
+    const remain=Math.max(0,(globalCooldownUntil-now)||0,(cooldowns[type]||0)-now);
+    const remainS=Math.ceil(remain/1000);
+    if(assignmentActive){ btn.disabled=true; btn.innerHTML=BTN_LABELS.get(btn); }
+    else if(remainS>0){ btn.disabled=true; btn.innerHTML="⏳ "+(type==="follow"?"Get Follow":"Get Like")+" ("+fmtCountdown(remainS)+")"; }
+    else{ btn.disabled=false; btn.innerHTML=BTN_LABELS.get(btn); }
+  });
+}
+function ensureCooldownTicker(){
+  if(cooldownTimer) return;
+  cooldownTimer=setInterval(()=>{
+    refreshGetButtons();
+    if(globalCooldownUntil<=Date.now()&&(cooldowns.follow||0)<=Date.now()&&(cooldowns.like||0)<=Date.now()){
+      clearInterval(cooldownTimer); cooldownTimer=null; refreshGetButtons();
+    }
+  },250);
+}
+function startCooldown(type,seconds){
+  const secs=Math.floor(Number(seconds)||0);
+  if(secs<=0) return;
+  const until=Date.now()+secs*1000;
+  if(type==="both") globalCooldownUntil=Math.max(globalCooldownUntil,until);
+  else cooldowns[type]=Math.max(cooldowns[type]||0,until);
+  refreshGetButtons(); ensureCooldownTicker();
+}
+function handleGetCooldown(data,type){
+  const secs=Math.floor(Number(data&&data.retry_after)||0);
+  if(!secs) return;
+  if(data.error==="flood"||data.error==="account_paused") startCooldown("both",secs);
+  else if(data.error==="empty"||data.error==="account_limit") startCooldown(type,secs);
+  else if(data.error==="account_not_confirmed"&&data.confirm&&data.confirm.retry_after) startCooldown(type,Number(data.confirm.retry_after));
+}
 function updateActionButtons(){
   const has=!!currentOrder;
   [btnCheck,btnCancel,btnIgnore].forEach(b=>b.disabled=!has);
-  GET_BUTTONS.forEach(b=>b.disabled=assignmentActive); // satu-satu: kunci sampai selesai
+  refreshGetButtons();
 }
 function setLoading(loading,activeBtn){
   ALL_BUTTONS.forEach(b=>{ b.disabled=loading; });
@@ -245,6 +288,7 @@ function clearCurrentOrder(note){
 }
 function stopTimer(note){
   if(timerId){ clearInterval(timerId); timerId=null; }
+  if(orderTimer) orderTimer.textContent="";
   if(note&&activeOrderId) resultTime.textContent=receivedStamp+" • "+note;
   activeOrderId=null;
 }
@@ -255,6 +299,7 @@ function startTimer(orderId){
     const sisa=Math.max(0,Math.floor((deadline-Date.now())/1000));
     const mm=String(Math.floor(sisa/60)).padStart(2,"0"), ss=String(sisa%60).padStart(2,"0");
     resultTime.textContent=receivedStamp+" • ⏳ Order aktif, sisa "+mm+":"+ss+" (TTL 600s)";
+    if(orderTimer) orderTimer.textContent="⏳ "+mm+":"+ss;
     if(sisa<=0){
       clearCurrentOrder("⚠️ Order terakhir expired (600s). Klik Get Follow / Get Like buat ambil yang baru.");
       badge.className="badge badge-error"; badge.textContent="Order expired";
@@ -298,6 +343,10 @@ async function ensureServices(){
   const data=await prGet("/services");
   if(data.error) throw Object.assign(new Error(data.error),{data});
   servicesCache=data.services||[];
+  servicesCache.forEach(sv=>{
+    const act=String(sv.action||"").toLowerCase();
+    if(String(sv.platform||"").toLowerCase()==="instagram"&&(act==="follow"||act==="like")&&Number(sv.delay)>0) delayByAction[act]=Number(sv.delay);
+  });
   return servicesCache;
 }
 function resolveService(action){
@@ -330,6 +379,11 @@ async function refreshLimit(btn){
   try{
     const d=await prGet("/accounts/limits",{usernames:ACCOUNT_IDENTITY});
     if(d.error){ showErrorObject(d); return; }
+    const acc=(d.accounts||[]).find(a=>a.username===ACCOUNT_IDENTITY)||(d.accounts||[])[0];
+    if(acc){
+      if(Number(acc.follow&&acc.follow.wait)>0) startCooldown("follow",Number(acc.follow.wait));
+      if(Number(acc.like&&acc.like.wait)>0) startCooldown("like",Number(acc.like.wait));
+    }
     showResult(d,true,"Limit akun");
   }catch(err){
     showResult({error:String(err.message||err)},false);
@@ -350,11 +404,12 @@ async function getOrder(btn,type){
       return;
     }
     const data=await prGet("/getOrder",{service_id:matches[0].service_id,account_identity:ACCOUNT_IDENTITY});
-    if(data.error){ showErrorObject(data); return; }
+    if(data.error){ handleGetCooldown(data,type); showErrorObject(data); return; }
     if(!data.response){ showResult(data,false); return; }
 
     const r=data.response;
-    currentOrder={id:r.id,url:r.url,action:r.action||type,reward:r.reward,account_identity:ACCOUNT_IDENTITY};
+    const pauseAfter=Number(r.retry_after)>0?Number(r.retry_after):(Number(matches[0].delay)>0?Number(matches[0].delay):(delayByAction[type]||15));
+    currentOrder={id:r.id,url:r.url,action:r.action||type,reward:r.reward,account_identity:ACCOUNT_IDENTITY,pause_after:pauseAfter};
     assignmentActive=true; // kunci tombol get: satu-satu sampai order selesai
     currentOrderInfo.textContent="🎯 Order "+String(currentOrder.action).toUpperCase()+" • reward $"+(r.reward??"-")+" • klik linknya buat buka tab baru";
     const sp=document.createElement("a"); // link asli: klik = tab baru (native browser, tidak dibuka otomatis, tidak nutup sendiri)
@@ -366,7 +421,7 @@ async function getOrder(btn,type){
     showResult(data,true);
     startTimer(r.id);
   }catch(err){
-    if(err.data) showErrorObject(err.data); else showResult({error:String(err.message||err)},false);
+    if(err.data){ handleGetCooldown(err.data,type); showErrorObject(err.data); } else showResult({error:String(err.message||err)},false);
   }finally{ setLoading(false); }
 }
 
@@ -382,11 +437,13 @@ async function terminal(action,btn){
     if(data.error){
       showErrorObject(data);
       if(data.error==="order_not_taken"||data.error==="completion_not_registered"){
+        startCooldown(order.action||action,order.pause_after||delayByAction[action]||15);
         clearCurrentOrder("Assignment sudah tidak aktif — klik Get Follow / Get Like buat ambil yang baru.");
       }
       return;
     }
     showResult(data,true);
+    startCooldown(order.action||action,order.pause_after||delayByAction[action]||15);
     clearCurrentOrder();
     resultTime.textContent=receivedAt()+" • Order terakhir selesai ("+action+") — klik Get Follow / Get Like buat ambil yang baru.";
   }catch(err){
