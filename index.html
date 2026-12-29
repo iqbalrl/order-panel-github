@@ -338,14 +338,28 @@ async function connectTest(btn){
 /* Buka tab target anti popup-blocker:
    tab KOSONG dibuka sinkron di momen klik Get (masih nempel gesture),
    lalu diisi URL target begitu order keluar. Kalau gagal, tab ditutup. */
-function preOpenTab(){ try{ return window.open("","_blank"); }catch(e){ return null; } }
+function preOpenTab(){
+  try{ return typeof window.open==="function" ? window.open("","_blank") : null; }
+  catch(e){ return null; }
+}
 function openInTab(tab,url){
   if(!url||!/^https?:\/\//i.test(url)) return false;
   try{
     if(tab&&!tab.closed){ tab.location.href=url; try{ tab.opener=null; }catch(e){} return true; }
   }catch(e){}
-  const w=window.open(url,"_blank","noopener");
-  return !!w;
+  try{
+    if(typeof window.open==="function"){
+      const w=window.open(url,"_blank","noopener");
+      if(w) return true;
+    }
+  }catch(e){ /* window.open rusak/dicegat extension — lanjut ke fallback anchor */ }
+  // Fallback terakhir: klik anchor asli (tidak bergantung window.open sama sekali)
+  try{
+    const a=document.createElement("a");
+    a.href=url; a.target="_blank"; a.rel="noopener"; a.style.display="none";
+    document.body.appendChild(a); a.click(); a.remove();
+    return true;
+  }catch(e){ return false; }
 }
 function closeTab(tab){ try{ if(tab&&!tab.closed) tab.close(); }catch(e){} }
 
