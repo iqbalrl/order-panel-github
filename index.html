@@ -105,7 +105,7 @@
       <button id="btnIgnore" class="btn btn-release" type="button" disabled>↩️ Release</button>
     </div>
 
-    <div class="warning">⚠️ Panel ini cuma mengambil &amp; menampilkan data dari API (lewat proxy Vercel lo) — Klik link URL targetnya buat buka tab baru — kerjakan aksinya sendiri di tab itu (klik Follow/Like manual), lalu balik ke panel dan Check hanya setelah benar-benar selesai. Satu order dalam satu waktu; assignment berlaku 600 detik. Tombol Get mati sementara sesuai jeda di docs worker (delay antar-aksi 15 detik, cooldown empty 60 detik, flood/account_limit sesuai retry_after API).</div>
+    <div class="warning">⚠️ Panel ini cuma mengambil &amp; menampilkan data dari API (lewat proxy Vercel lo) — Klik link URL targetnya buat buka tab baru — kerjakan aksinya sendiri di tab itu (klik Follow/Like manual), lalu balik ke panel dan Check hanya setelah benar-benar selesai. Satu order dalam satu waktu; assignment berlaku 600 detik. Tombol Get mati sementara sesuai jeda di docs worker (delay antar-aksi 15 detik, setelah ✅ Check sukses 45 detik, cooldown empty 60 detik, flood/account_limit sesuai retry_after API).</div>
   </section>
 
   <!-- ===== HASIL ===== -->
@@ -179,6 +179,7 @@ let currentOrder=null;         // order aktif: {id,url,action,reward,account_ide
 let assignmentActive=false;    // true selama satu order belum selesai
 let timerId=null, deadline=0, activeOrderId=null, receivedStamp="";
 let delayByAction={follow:15,like:15};   // dari /services (docs: delay = jeda antar-aksi, detik)
+const CHECK_COOLDOWN_SECONDS=45;        // custom: jeda tombol Get setelah klik ✅ Check berhasil
 const cooldowns={follow:0,like:0};       // timestamp ms sampai tombol Get boleh diklik lagi
 let globalCooldownUntil=0, cooldownTimer=null; // flood/account_paused: kedua tombol
 
@@ -425,6 +426,11 @@ async function getOrder(btn,type){
   }finally{ setLoading(false); }
 }
 
+function cooldownAfterTerminal(action,order){
+  const normal=Number(order&&order.pause_after)>0?Number(order.pause_after):(delayByAction[action]||15);
+  // Check: minimal 45 detik (permintaan custom). Cancel/Release: jeda normal docs (15 detik / retry_after order).
+  return action==="check"?Math.max(CHECK_COOLDOWN_SECONDS,normal):normal;
+}
 async function terminal(action,btn){
   if(!currentOrder){
     showResult({error:"invalid_input",message:"Belum ada order aktif. Klik Get Follow / Get Like dulu."},false);
@@ -437,15 +443,15 @@ async function terminal(action,btn){
     if(data.error){
       showErrorObject(data);
       if(data.error==="order_not_taken"||data.error==="completion_not_registered"){
-        startCooldown(order.action||action,order.pause_after||delayByAction[action]||15);
+        startCooldown(order.action||action,cooldownAfterTerminal(action,order));
         clearCurrentOrder("Assignment sudah tidak aktif — klik Get Follow / Get Like buat ambil yang baru.");
       }
       return;
     }
     showResult(data,true);
-    startCooldown(order.action||action,order.pause_after||delayByAction[action]||15);
+    startCooldown(order.action||action,cooldownAfterTerminal(action,order));
     clearCurrentOrder();
-    resultTime.textContent=receivedAt()+" • Order terakhir selesai ("+action+") — klik Get Follow / Get Like buat ambil yang baru.";
+    resultTime.textContent=receivedAt()+" • Order terakhir selesai ("+action+")"+(action==="check"?" — tombol Get "+String(order.action||action).toUpperCase()+" mati "+CHECK_COOLDOWN_SECONDS+" detik.":"")+" Klik Get Follow / Get Like buat ambil yang baru.";
   }catch(err){
     showResult({error:String(err.message||err)},false);
   }finally{ setLoading(false); }
