@@ -29,8 +29,6 @@
     font-size: 15px; font-weight: 700; color: #fff; cursor: pointer;
     transition: transform .1s, opacity .15s, filter .15s; letter-spacing: .3px;
   }
-  a.btn { display: flex; align-items: center; justify-content: center; text-decoration: none; }
-  .btn.is-disabled { opacity: .45; pointer-events: none; }
   .btn:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.15); }
   .btn:disabled { opacity: .45; cursor: not-allowed; }
   .btn-get    { background: #2856a6; }
@@ -97,9 +95,6 @@
 
     <div id="currentOrderBox">
       <div id="currentOrderInfo"></div>
-      <div class="buttons">
-        <a id="btnOpenTarget" class="btn btn-get is-disabled" href="#" target="_blank" rel="noopener" aria-disabled="true">🌐 Buka Target (tab baru)</a>
-      </div>
     </div>
 
     <div class="buttons">
@@ -108,7 +103,7 @@
       <button id="btnIgnore" class="btn btn-release" type="button" disabled>↩️ Release</button>
     </div>
 
-    <div class="warning">⚠️ Panel ini cuma mengambil &amp; menampilkan data dari API (lewat proxy Vercel lo) — URL target kebuka di tab baru lewat tombol Buka Target — kerjakan aksinya sendiri di tab itu (klik Follow/Like manual), lalu balik ke panel dan Check hanya setelah benar-benar selesai. Satu order dalam satu waktu; assignment berlaku 600 detik.</div>
+    <div class="warning">⚠️ Panel ini cuma mengambil &amp; menampilkan data dari API (lewat proxy Vercel lo) — Klik link URL targetnya buat buka tab baru — kerjakan aksinya sendiri di tab itu (klik Follow/Like manual), lalu balik ke panel dan Check hanya setelah benar-benar selesai. Satu order dalam satu waktu; assignment berlaku 600 detik.</div>
   </section>
 
   <!-- ===== HASIL ===== -->
@@ -159,7 +154,7 @@ const ACCOUNT_IDENTITY = "irrrlll07";
    2. Klik Get Follow/Like   -> service IG dicari otomatis (tanpa
       menampilkan ID), lalu GET /getOrder (via proxy, token env Vercel)
    3. Hasil (JSON) muncul di panel Hasil; URL cuma teks data —
-      klik URL atau tombol 📋 Salin buat copy
+      klik link URL buat buka tab baru; tombol 📋 Salin buat copy hasil
    4. Kerjain manual di luar panel, lalu Check / Cancel / Release
       (sekali klik, tanpa konfirmasi)
    Selama satu order aktif, tombol Get terkunci. */
@@ -168,11 +163,11 @@ const ACCOUNT_IDENTITY = "irrrlll07";
 const $ = id => document.getElementById(id);
 const btnHealth=$("btnHealth"), btnLimits=$("btnLimits"), btnCopy=$("btnCopy");
 const btnGetFollow=$("btnGetFollow"), btnGetLike=$("btnGetLike");
-const btnCheck=$("btnCheck"), btnCancel=$("btnCancel"), btnIgnore=$("btnIgnore"), btnOpenTarget=$("btnOpenTarget");
+const btnCheck=$("btnCheck"), btnCancel=$("btnCancel"), btnIgnore=$("btnIgnore");
 const badge=$("statusBadge"), resultBody=$("resultBody"),
   resultTime=$("resultTime"), modeInfo=$("modeInfo"), healthStatus=$("healthStatus");
 const currentOrderBox=$("currentOrderBox"), currentOrderInfo=$("currentOrderInfo");
-const ALL_BUTTONS=[btnHealth,btnLimits,btnCopy,btnGetFollow,btnGetLike,btnOpenTarget,btnCheck,btnCancel,btnIgnore];
+const ALL_BUTTONS=[btnHealth,btnLimits,btnCopy,btnGetFollow,btnGetLike,btnCheck,btnCancel,btnIgnore];
 const GET_BUTTONS=[btnGetFollow,btnGetLike];
 const BTN_LABELS=new Map(ALL_BUTTONS.map(b=>[b,b.innerHTML]));
 
@@ -210,15 +205,10 @@ const ERROR_HELP={
 function updateActionButtons(){
   const has=!!currentOrder;
   [btnCheck,btnCancel,btnIgnore].forEach(b=>b.disabled=!has);
-  const canOpen=has && /^https?:\/\//i.test(currentOrder.url||"");
-  btnOpenTarget.href=canOpen?currentOrder.url:"#";
-  btnOpenTarget.classList.toggle("is-disabled",!canOpen);
-  btnOpenTarget.setAttribute("aria-disabled",String(!canOpen));
   GET_BUTTONS.forEach(b=>b.disabled=assignmentActive); // satu-satu: kunci sampai selesai
 }
 function setLoading(loading,activeBtn){
   ALL_BUTTONS.forEach(b=>{ b.disabled=loading; });
-  btnOpenTarget.classList.toggle("is-disabled",loading||!currentOrder);
   if(loading&&activeBtn) activeBtn.innerHTML="⏳ Memproses…";
   else{
     ALL_BUTTONS.forEach(b=>b.innerHTML=BTN_LABELS.get(b));
@@ -335,34 +325,6 @@ async function connectTest(btn){
   }finally{ setLoading(false); }
 }
 
-/* Buka tab target anti popup-blocker:
-   tab KOSONG dibuka sinkron di momen klik Get (masih nempel gesture),
-   lalu diisi URL target begitu order keluar. Kalau gagal, tab ditutup. */
-function preOpenTab(){
-  try{ return typeof window.open==="function" ? window.open("","_blank") : null; }
-  catch(e){ return null; }
-}
-function openInTab(tab,url){
-  if(!url||!/^https?:\/\//i.test(url)) return false;
-  try{
-    if(tab&&!tab.closed){ tab.location.href=url; try{ tab.opener=null; }catch(e){} return true; }
-  }catch(e){}
-  try{
-    if(typeof window.open==="function"){
-      const w=window.open(url,"_blank","noopener");
-      if(w) return true;
-    }
-  }catch(e){ /* window.open rusak/dicegat extension — lanjut ke fallback anchor */ }
-  // Fallback terakhir: klik anchor asli (tidak bergantung window.open sama sekali)
-  try{
-    const a=document.createElement("a");
-    a.href=url; a.target="_blank"; a.rel="noopener"; a.style.display="none";
-    document.body.appendChild(a); a.click(); a.remove();
-    return true;
-  }catch(e){ return false; }
-}
-function closeTab(tab){ try{ if(tab&&!tab.closed) tab.close(); }catch(e){} }
-
 async function refreshLimit(btn){
   setLoading(true,btn);
   try{
@@ -374,8 +336,7 @@ async function refreshLimit(btn){
   }finally{ setLoading(false); }
 }
 
-async function getOrder(btn,type,tab){
-  let targetTabOpened=false;
+async function getOrder(btn,type){
   if(assignmentActive) return;
   setLoading(true,btn);
   try{
@@ -395,27 +356,18 @@ async function getOrder(btn,type,tab){
     const r=data.response;
     currentOrder={id:r.id,url:r.url,action:r.action||type,reward:r.reward,account_identity:ACCOUNT_IDENTITY};
     assignmentActive=true; // kunci tombol get: satu-satu sampai order selesai
-    currentOrderInfo.textContent="🎯 Order "+String(currentOrder.action).toUpperCase()+" • reward $"+(r.reward??"-")+" • klik URL buat salin";
-    const sp=document.createElement("span"); // URL teks biasa (bukan link) — klik buat salin
+    currentOrderInfo.textContent="🎯 Order "+String(currentOrder.action).toUpperCase()+" • reward $"+(r.reward??"-")+" • klik linknya buat buka tab baru";
+    const sp=document.createElement("a"); // link asli: klik = tab baru (native browser, tidak dibuka otomatis, tidak nutup sendiri)
     sp.className="target-url";
     sp.textContent=r.url||"(tidak ada URL)";
-    sp.title="Klik buat salin URL";
-    sp.addEventListener("click",async()=>{
-      if(!r.url) return;
-      await copyText(r.url);
-      const old=sp.textContent;
-      sp.textContent=r.url+"  ✅ tersalin";
-      setTimeout(()=>{ sp.textContent=old; },1500);
-    });
+    if(r.url&&/^https?:\/\//i.test(r.url)){ sp.href=r.url; sp.target="_blank"; sp.rel="noopener"; sp.title="Klik buat buka tab baru"; }
     currentOrderInfo.appendChild(document.createElement("br")); currentOrderInfo.appendChild(sp);
-    targetTabOpened=openInTab(tab,r.url);
-    currentOrderInfo.appendChild(document.createTextNode(targetTabOpened?" • tab target udah kebuka":" • klik 🌐 Buka Target buat buka tab"));
     currentOrderBox.classList.add("open");
     showResult(data,true);
     startTimer(r.id);
   }catch(err){
     if(err.data) showErrorObject(err.data); else showResult({error:String(err.message||err)},false);
-  }finally{ if(!targetTabOpened) closeTab(tab); setLoading(false); }
+  }finally{ setLoading(false); }
 }
 
 async function terminal(action,btn){
@@ -445,9 +397,8 @@ async function terminal(action,btn){
 btnHealth.addEventListener("click",()=>connectTest(btnHealth));
 btnLimits.addEventListener("click",()=>refreshLimit(btnLimits));
 btnCopy.addEventListener("click",copyResult);
-// Buka Target manual = anchor asli (target=_blank) yang href-nya diisi updateActionButtons — klik langsung, tidak kena popup-blocker.
-btnGetFollow.addEventListener("click",()=>{ if(!assignmentActive) getOrder(btnGetFollow,"follow",preOpenTab()); });
-btnGetLike.addEventListener("click",()=>{ if(!assignmentActive) getOrder(btnGetLike,"like",preOpenTab()); });
+btnGetFollow.addEventListener("click",()=>getOrder(btnGetFollow,"follow"));
+btnGetLike.addEventListener("click",()=>getOrder(btnGetLike,"like"));
 btnCheck.addEventListener("click",()=>terminal("check",btnCheck));
 btnCancel.addEventListener("click",()=>terminal("cancel",btnCancel));
 btnIgnore.addEventListener("click",()=>terminal("ignore",btnIgnore));
